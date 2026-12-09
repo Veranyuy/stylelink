@@ -44,7 +44,8 @@ class Booking {
   final List<String> serviceIds; // references services(id)
   final DateTime scheduledAt;
   final BookingStatus status;
-  final int totalPriceFcfa; // FCFA
+  final String countryCode;
+  final int totalPriceFcfa; // provider country's currency
   final String? notes;
   final DateTime? createdAt;
 
@@ -81,6 +82,7 @@ class Booking {
     required this.serviceIds,
     required this.scheduledAt,
     this.status = BookingStatus.pending,
+    this.countryCode = 'CM',
     this.totalPriceFcfa = 0,
     this.notes,
     this.createdAt,
@@ -106,6 +108,7 @@ class Booking {
       scheduledAt: DateTime.tryParse(json['scheduled_at']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       status: BookingStatus.parse(json['status']),
+      countryCode: json['country_code'] as String? ?? 'CM',
       totalPriceFcfa: _asInt(json['total_price_fcfa']),
       notes: json['notes'] as String?,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
@@ -129,6 +132,7 @@ class Booking {
         'service_ids': serviceIds,
         'scheduled_at': scheduledAt.toUtc().toIso8601String(),
         'status': status.dbValue,
+        'country_code': countryCode,
         'total_price_fcfa': totalPriceFcfa,
         'notes': notes,
         if (verificationPin != null) 'verification_pin': verificationPin,

@@ -11,6 +11,7 @@ class Profile {
   final UserRole role;
   final String? avatarUrl;
   final String languagePreference;
+  final String countryCode;
   final String? city;
   final DateTime? createdAt;
 
@@ -22,6 +23,7 @@ class Profile {
     this.role = UserRole.client,
     this.avatarUrl,
     this.languagePreference = 'en',
+    this.countryCode = 'CM',
     this.city,
     this.createdAt,
   });
@@ -35,6 +37,7 @@ class Profile {
       role: UserRole.parse(json['role']),
       avatarUrl: json['avatar_url'] as String?,
       languagePreference: json['language_preference'] as String? ?? 'en',
+      countryCode: json['country_code'] as String? ?? 'CM',
       city: json['city'] as String?,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
     );
@@ -48,6 +51,7 @@ class Profile {
         'role': role.name,
         'avatar_url': avatarUrl,
         'language_preference': languagePreference,
+        'country_code': countryCode,
         'city': city,
       };
 
@@ -55,7 +59,8 @@ class Profile {
     String? fullName,
     String? phoneNumber,
     String? avatarUrl,
-    String languagePreference = 'en',
+    String? languagePreference,
+    String? countryCode,
     String? city,
   }) {
     return Profile(
@@ -65,7 +70,8 @@ class Profile {
       phoneNumber: phoneNumber ?? this.phoneNumber,
       role: role,
       avatarUrl: avatarUrl ?? this.avatarUrl,
-      languagePreference: languagePreference,
+      languagePreference: languagePreference ?? this.languagePreference,
+      countryCode: countryCode ?? this.countryCode,
       city: city ?? this.city,
       createdAt: createdAt,
     );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/config/country_config.dart';
 import '../../models/profile.dart';
 import '../../services/analytics_service.dart';
 import '../../services/supabase_service.dart';
@@ -33,6 +34,7 @@ class _AuthScreenState extends State<AuthScreen> {
   /// (run a shop). Providers are routed into the guided setup wizard right
   /// after their account is created — see AuthGate in main.dart.
   UserRole _selectedRole = UserRole.client;
+  String _countryCode = CountryConfig.current.code;
 
   @override
   void initState() {
@@ -100,6 +102,9 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
+    final country = CountryConfig.forCode(_countryCode);
+    CountryConfig.useConfig(country);
+
     setState(() {
       _emailBusy = true;
       _notice = null;
@@ -112,8 +117,9 @@ class _AuthScreenState extends State<AuthScreen> {
           fullName: _fullName.text.trim(),
           phoneNumber: _phone.text.trim().isEmpty
               ? null
-              : Validators.normalizeCameroonPhone(_phone.text),
+              : Validators.normalizePhone(_phone.text, country: country),
           role: _selectedRole,
+          countryCode: country.code,
         );
         AnalyticsService.instance.logSignUp(method: 'email');
         AnalyticsService.instance.setUserRole(_selectedRole.name);
@@ -475,8 +481,35 @@ class _AuthScreenState extends State<AuthScreen> {
           _field(_fullName, 'Full name / Nom complet', Icons.person_outline,
               textCapitalization: TextCapitalization.words),
           const SizedBox(height: 12),
-          _field(_phone, 'Phone (e.g. 6XX XX XX XX)', Icons.phone_outlined,
-              keyboardType: TextInputType.phone),
+          DropdownButtonFormField<String>(
+            initialValue: _countryCode,
+            decoration: _inputDecoration(
+              'Country / Pays',
+              Icons.public_rounded,
+            ),
+            items: [
+              for (final country in CountryConfig.supported)
+                DropdownMenuItem(
+                  value: country.code,
+                  child: Text(
+                    '${country.name}  ${country.dialCode} · ${country.currencySymbol}',
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _countryCode = value);
+              CountryConfig.use(value);
+            },
+          ),
+          const SizedBox(height: 12),
+          _field(
+            _phone,
+            'Phone (${CountryConfig.forCode(_countryCode).dialCode} '
+            '${CountryConfig.forCode(_countryCode).phoneExample})',
+            Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+          ),
           const SizedBox(height: 12),
         ],
         _field(_email, 'Email', Icons.mail_outline,
@@ -558,23 +591,27 @@ class _AuthScreenState extends State<AuthScreen> {
       textCapitalization: textCapitalization,
       textInputAction: obscure ? TextInputAction.done : TextInputAction.next,
       onSubmitted: obscure ? (_) => _submitEmail() : null,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, size: 20),
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x14000000)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x14000000)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFFA5252), width: 1.6),
-        ),
+      decoration: _inputDecoration(label, icon),
+    );
+  }
+
+  InputDecoration _inputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, size: 20),
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0x14000000)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0x14000000)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFFA5252), width: 1.6),
       ),
     );
   }

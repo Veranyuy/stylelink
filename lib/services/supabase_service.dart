@@ -6,12 +6,14 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/config/country_config.dart';
 import '../models/booking.dart';
 import '../models/message.dart';
 import '../models/profile.dart';
 import '../models/provider.dart';
 import '../models/service.dart';
 import 'account_deletion_service.dart';
+import 'mock_data.dart';
 import 'notification_service.dart';
 
 /// Singleton facade over the Supabase client.
@@ -56,6 +58,21 @@ class SupabaseService {
     }
   }
 
+  /// Applies [patch] to one demo booking and wakes the mock streams.
+  Booking _updateMockBooking(String bookingId, Map<String, dynamic> patch) {
+    final index = MockData.bookings.indexWhere((b) => b.id == bookingId);
+    if (index < 0) throw StateError('Booking not found.');
+    final current = MockData.bookings[index];
+    final json = current.toJson()
+      ..['created_at'] =
+          (current.createdAt ?? DateTime.now()).toUtc().toIso8601String()
+      ..addAll(patch);
+    final updated = Booking.fromJson(json);
+    MockData.bookings[index] = updated;
+    MockData.notifyChanged();
+    return updated;
+  }
+
   // ---------------------------------------------------------------------------
   // Auth
   // ---------------------------------------------------------------------------
@@ -66,6 +83,13 @@ class SupabaseService {
   Session? get currentSession => _db.auth.currentSession;
 
   User? get currentUser => _db.auth.currentUser;
+
+  /// Signed-in user id, or the demo user id when running with mock data.
+  String? get currentUserId =>
+      MockData.enabled ? MockData.clientId : currentUser?.id;
+
+  /// True when the app renders demo fixtures instead of live rows.
+  bool get isMockMode => MockData.enabled;
 
   /// Sign up with email + password, capturing the profile details (name,
   /// phone, role) required for role-based routing.
@@ -81,6 +105,7 @@ class SupabaseService {
     required String fullName,
     String? phoneNumber,
     UserRole role = UserRole.client,
+    String countryCode = 'CM',
   }) async {
     final response = await _db.auth.signUp(
       email: email,
@@ -89,6 +114,7 @@ class SupabaseService {
         'full_name': fullName,
         'phone_number': phoneNumber,
         'role': role.name,
+        'country_code': CountryConfig.forCode(countryCode).code,
       },
     );
     final user = response.user;
@@ -255,6 +281,7 @@ class SupabaseService {
 
   /// The profile of the currently authenticated user, or null when signed out.
   Future<Profile?> fetchCurrentProfile() async {
+    if (MockData.enabled) return MockData.profile;
     final user = currentUser;
     if (user == null) return null;
     final rows = await _db.from('profiles').select().eq('id', user.id).limit(1);
@@ -270,7 +297,9 @@ class SupabaseService {
     String? fullName,
     String? phoneNumber,
     String? city,
+    String? countryCode,
   }) async {
+    if (MockData.enabled) return MockData.profile;
     final user = currentUser;
     if (user == null) throw const AuthException('You are not signed in.');
 
@@ -278,6 +307,9 @@ class SupabaseService {
     if (fullName != null) payload['full_name'] = fullName.trim();
     if (phoneNumber != null) payload['phone_number'] = phoneNumber.trim();
     if (city != null) payload['city'] = city.trim();
+    if (countryCode != null) {
+      payload['country_code'] = CountryConfig.forCode(countryCode).code;
+    }
 
     if (payload.isEmpty) return (await fetchCurrentProfile())!;
 
@@ -294,6 +326,9 @@ class SupabaseService {
   ///
   /// Returns null when signed out or when no profile row exists yet.
   Future<UserRole?> currentRole() async {
+    if (MockData.enabled) {
+      return MockData.providerMode ? UserRole.provider : UserRole.client;
+    }
     final profile = await fetchCurrentProfile();
     return profile?.role;
   }
@@ -417,14 +452,33 @@ class SupabaseService {
     String? query,
     String? category,
     String? city,
+    String? quarter,
+    String? countryCode,
     int? maxPrice,
     int limit = 50,
   }) async {
+    if (MockData.enabled) {
+      return MockData.searchProviders(
+        query: query,
+        category: category,
+        city: city,
+        quarter: quarter,
+        countryCode: countryCode,
+        maxPrice: maxPrice,
+        limit: limit,
+      );
+    }
     final q = query?.trim().toLowerCase() ?? '';
 
     var providerQuery = _db.from('providers').select();
+    if (countryCode != null && countryCode.isNotEmpty) {
+      providerQuery = providerQuery.eq('country_code', countryCode);
+    }
     if (city != null && city.isNotEmpty) {
       providerQuery = providerQuery.eq('city', city);
+    }
+    if (quarter != null && quarter.isNotEmpty) {
+      providerQuery = providerQuery.eq('quarter', quarter);
     }
     if (category != null && category.isNotEmpty) {
       providerQuery = providerQuery.eq('category', category);
@@ -459,11 +513,22 @@ class SupabaseService {
       }
     }
 
+    if (countryCode != null && countryCode.isNotEmpty) {
+      providers = providers
+          .where((p) => p.countryCode == countryCode)
+          .toList(growable: false);
+    }
+    if (quarter != null && quarter.isNotEmpty) {
+      providers =
+          providers.where((p) => p.quarter == quarter).toList(growable: false);
+    }
+
     providers.sort((a, b) => b.rating.compareTo(a.rating));
     return providers.take(limit).toList();
   }
 
   Future<Provider?> fetchProviderById(String providerId) async {
+    if (MockData.enabled) return MockData.providerById(providerId);
     final rows =
         await _db.from('providers').select().eq('id', providerId).limit(1);
     if (rows.isEmpty) return null;
@@ -472,6 +537,7 @@ class SupabaseService {
 
   /// The provider row belonging to the given user (for provider dashboards).
   Future<Provider?> fetchProviderByUserId(String userId) async {
+    if (MockData.enabled) return MockData.providers.first;
     final rows =
         await _db.from('providers').select().eq('user_id', userId).limit(1);
     if (rows.isEmpty) return null;
@@ -481,6 +547,12 @@ class SupabaseService {
   /// Bulk provider lookup (for enriching booking rows with names/locations).
   Future<List<Provider>> fetchProvidersByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
+    if (MockData.enabled) {
+      return ids
+          .map(MockData.providerById)
+          .whereType<Provider>()
+          .toList();
+    }
     final rows = await _db.from('providers').select().inFilter('id', ids);
     return rows.map(Provider.fromJson).toList();
   }
@@ -488,6 +560,12 @@ class SupabaseService {
   /// Bulk service lookup (for rendering the service names of a booking).
   Future<List<Service>> fetchServicesByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
+    if (MockData.enabled) {
+      return ids
+          .map(MockData.serviceById)
+          .whereType<Service>()
+          .toList();
+    }
     final rows = await _db.from('services').select().inFilter('id', ids);
     return rows.map(Service.fromJson).toList();
   }
@@ -496,6 +574,18 @@ class SupabaseService {
   /// providers). Contact details stay private in `profiles`.
   Future<List<Profile>> fetchProfilesByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
+    if (MockData.enabled) {
+      final all = [MockData.profile, ...MockData.otherClients];
+      return ids
+          .map((id) {
+            for (final profile in all) {
+              if (profile.id == id) return profile;
+            }
+            return null;
+          })
+          .whereType<Profile>()
+          .toList();
+    }
     final rows = await _db
         .from('public_profiles')
         .select(
@@ -510,6 +600,7 @@ class SupabaseService {
   /// column (drift from this repo's schema): it retries the fetch without the
   /// filter when Postgres reports the column is missing.
   Future<List<Service>> fetchServicesForProvider(String providerId) async {
+    if (MockData.enabled) return MockData.servicesForProvider(providerId);
     try {
       final rows = await _db
           .from('services')
@@ -543,6 +634,7 @@ class SupabaseService {
     required DateTime scheduledAt,
     String? excludeBookingId,
   }) async {
+    if (MockData.enabled) return true;
     try {
       var query = _db
           .from('bookings')
@@ -581,6 +673,24 @@ class SupabaseService {
     required DateTime scheduledAt,
     String? notes,
   }) async {
+    if (MockData.enabled) {
+      final booking = Booking(
+        id: 'mock-booking-${DateTime.now().millisecondsSinceEpoch}',
+        clientId: MockData.clientId,
+        providerId: providerId,
+        serviceIds: serviceIds,
+        scheduledAt: scheduledAt,
+        status: BookingStatus.pending,
+        totalPriceFcfa: serviceIds
+            .map(MockData.serviceById)
+            .whereType<Service>()
+            .fold<int>(0, (sum, s) => sum + s.price),
+        notes: notes,
+        createdAt: DateTime.now(),
+      );
+      MockData.bookings.insert(0, booking);
+      return booking;
+    }
     return _captureAndRethrow(
       () async {
         final row = await _db.rpc('create_booking', params: {
@@ -603,6 +713,13 @@ class SupabaseService {
     String bookingId,
     BookingStatus status,
   ) async {
+    if (MockData.enabled) {
+      _updateMockBooking(bookingId, {
+        'status': status.dbValue,
+        'responded_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      return;
+    }
     await _db.rpc('provider_update_booking_status', params: {
       'p_booking_id': bookingId,
       'p_status': status.dbValue,
@@ -616,6 +733,15 @@ class SupabaseService {
   /// the table to be added to the `supabase_realtime` publication
   /// (included in the latest migration).
   Stream<List<Booking>> watchBookingsForProvider(String providerId) {
+    if (MockData.enabled) {
+      return MockData.liveStream(() {
+        return MockData.bookings
+            .where((b) => b.providerId == providerId)
+            .toList()
+          ..sort((a, b) => (b.createdAt ?? DateTime(0))
+              .compareTo(a.createdAt ?? DateTime(0)));
+      });
+    }
     return _db
         .from('bookings')
         .stream(primaryKey: ['id'])
@@ -626,6 +752,15 @@ class SupabaseService {
 
   /// Live, ordered stream of a client's bookings.
   Stream<List<Booking>> watchBookingsForClient(String clientId) {
+    if (MockData.enabled) {
+      return MockData.liveStream(() {
+        return MockData.bookings
+            .where((b) => b.clientId == clientId)
+            .toList()
+          ..sort((a, b) => (b.createdAt ?? DateTime(0))
+              .compareTo(a.createdAt ?? DateTime(0)));
+      });
+    }
     return _db
         .from('bookings')
         .stream(primaryKey: ['id'])
@@ -636,6 +771,9 @@ class SupabaseService {
 
   /// Total booking count for a client (used by profile stats pill).
   Future<int> fetchBookingCount(String clientId) async {
+    if (MockData.enabled) {
+      return MockData.bookings.where((b) => b.clientId == clientId).length;
+    }
     try {
       final data =
           await _db.from('bookings').select('id').eq('client_id', clientId);
@@ -647,6 +785,12 @@ class SupabaseService {
 
   /// Completed booking count for a provider (used by profile stats bar).
   Future<int> fetchProviderCompletedBookingCount(String providerId) async {
+    if (MockData.enabled) {
+      return MockData.bookings
+          .where((b) =>
+              b.providerId == providerId && b.status == BookingStatus.completed)
+          .length;
+    }
     try {
       final data = await _db
           .from('bookings')
@@ -659,8 +803,39 @@ class SupabaseService {
     }
   }
 
+  /// Unlocks only the counterpart's contact after the provider confirms.
+  Future<Map<String, String>?> fetchBookingContacts(String bookingId) async {
+    if (MockData.enabled) {
+      return {
+        'phone_number': '+237 6 77 45 21 08',
+        'display_name': 'Maison de Beauté Akwa',
+        'counterpart_role': 'provider',
+      };
+    }
+    final rows = await _db.rpc('get_booking_contacts', params: {
+      'p_booking_id': bookingId,
+    });
+    if (rows is List && rows.isNotEmpty) {
+      final row = Map<String, dynamic>.from(rows.first as Map);
+      return {
+        'phone_number': row['phone_number']?.toString() ?? '',
+        'display_name': row['display_name']?.toString() ?? '',
+        'counterpart_role': row['counterpart_role']?.toString() ?? '',
+      };
+    }
+    return null;
+  }
+
   /// A client cancels one of their own upcoming bookings.
   Future<void> cancelBooking(String bookingId) async {
+    if (MockData.enabled) {
+      if (MockData.bookings.any((b) => b.id == bookingId)) {
+        _updateMockBooking(bookingId, {
+          'status': BookingStatus.cancelled.dbValue,
+        });
+      }
+      return;
+    }
     await _db.rpc('client_cancel_booking', params: {
       'p_booking_id': bookingId,
     });
@@ -669,6 +844,7 @@ class SupabaseService {
   /// The signed-in client's verification PIN for an active booking.
   /// Providers never receive this value; they verify it through an RPC.
   Future<String> fetchMyBookingPin(String bookingId) async {
+    if (MockData.enabled) return '4821';
     final result = await _db.rpc('get_my_booking_pin', params: {
       'p_booking_id': bookingId,
     });
@@ -689,6 +865,12 @@ class SupabaseService {
     required String bookingId,
     required DateTime newScheduledAt,
   }) async {
+    if (MockData.enabled) {
+      return _updateMockBooking(bookingId, {
+        'proposed_scheduled_at': newScheduledAt.toUtc().toIso8601String(),
+        'reschedule_status': RescheduleStatus.pending.dbValue,
+      });
+    }
     return _captureAndRethrow(
       () async {
         final row = await _db.rpc('client_reschedule_booking', params: {
@@ -712,6 +894,24 @@ class SupabaseService {
     String bookingId,
     bool accept,
   ) async {
+    if (MockData.enabled) {
+      final booking = MockData.bookings.firstWhere(
+        (b) => b.id == bookingId,
+        orElse: () => throw StateError('Booking not found.'),
+      );
+      final accepting = accept && booking.proposedScheduledAt != null;
+      return _updateMockBooking(bookingId, {
+        'proposed_scheduled_at': null,
+        'responded_at': DateTime.now().toUtc().toIso8601String(),
+        if (accepting) ...{
+          'scheduled_at':
+              booking.proposedScheduledAt!.toUtc().toIso8601String(),
+          'status': BookingStatus.confirmed.dbValue,
+          'reschedule_status': RescheduleStatus.accepted.dbValue,
+        } else
+          'reschedule_status': RescheduleStatus.rejected.dbValue,
+      });
+    }
     return _captureAndRethrow(
       () async {
         final row = await _db.rpc('provider_respond_reschedule', params: {
@@ -734,6 +934,12 @@ class SupabaseService {
     required String bookingId,
     required DateTime proposedAt,
   }) async {
+    if (MockData.enabled) {
+      return _updateMockBooking(bookingId, {
+        'proposed_scheduled_at': proposedAt.toUtc().toIso8601String(),
+        'reschedule_status': RescheduleStatus.pending.dbValue,
+      });
+    }
     return _captureAndRethrow(
       () async {
         final row = await _db.rpc('provider_counter_booking', params: {
@@ -755,6 +961,9 @@ class SupabaseService {
   /// Backed by Supabase Realtime on `public.favorites`, so a heart tapped in
   /// one screen is reflected everywhere (and survives app restarts).
   Stream<Set<String>> watchFavoriteProviderIds(String userId) {
+    if (MockData.enabled) {
+      return MockData.liveStream(() => {...MockData.favoriteProviderIds});
+    }
     return _db
         .from('favorites')
         .stream(primaryKey: ['id'])
@@ -767,6 +976,11 @@ class SupabaseService {
     required String userId,
     required String providerId,
   }) async {
+    if (MockData.enabled) {
+      MockData.favoriteProviderIds.add(providerId);
+      MockData.notifyChanged();
+      return;
+    }
     await _db.from('favorites').upsert({
       'user_id': userId,
       'provider_id': providerId,
@@ -778,6 +992,11 @@ class SupabaseService {
     required String userId,
     required String providerId,
   }) async {
+    if (MockData.enabled) {
+      MockData.favoriteProviderIds.remove(providerId);
+      MockData.notifyChanged();
+      return;
+    }
     await _db
         .from('favorites')
         .delete()
@@ -803,6 +1022,15 @@ class SupabaseService {
     required String clientId,
     required String providerId,
   }) {
+    if (MockData.enabled) {
+      return MockData.liveStream(() {
+        return MockData.messages
+            .where((m) =>
+                m.clientId == clientId && m.providerId == providerId)
+            .toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      });
+    }
     return _db
         .from('messages')
         .stream(primaryKey: ['id'])
@@ -815,6 +1043,14 @@ class SupabaseService {
   /// Live stream of all of a client's messages (for the Messages tab,
   /// grouped by provider in the UI).
   Stream<List<Message>> watchMessagesForClient(String clientId) {
+    if (MockData.enabled) {
+      return MockData.liveStream(() {
+        return MockData.messages
+            .where((m) => m.clientId == clientId)
+            .toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      });
+    }
     return _db
         .from('messages')
         .stream(primaryKey: ['id'])
@@ -825,6 +1061,14 @@ class SupabaseService {
 
   /// Live stream of all of a provider's messages (for provider Messages tab).
   Stream<List<Message>> watchMessagesForProvider(String providerId) {
+    if (MockData.enabled) {
+      return MockData.liveStream(() {
+        return MockData.messages
+            .where((m) => m.providerId == providerId)
+            .toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      });
+    }
     return _db
         .from('messages')
         .stream(primaryKey: ['id'])
@@ -841,6 +1085,19 @@ class SupabaseService {
     required String senderId,
     required String body,
   }) async {
+    if (MockData.enabled) {
+      final message = Message(
+        id: 'mock-message-${DateTime.now().millisecondsSinceEpoch}',
+        clientId: clientId,
+        providerId: providerId,
+        senderId: senderId,
+        body: body.trim(),
+        createdAt: DateTime.now(),
+      );
+      MockData.messages.add(message);
+      MockData.notifyChanged();
+      return message;
+    }
     final row = await _db
         .from('messages')
         .insert({
@@ -892,6 +1149,7 @@ class SupabaseService {
   /// Counts messages where sender_id != current user and
   /// created_at > _lastMessagesSeen.
   Future<int> getUnreadMessageCount() async {
+    if (MockData.enabled) return 2;
     final user = currentUser;
     if (user == null) return 0;
 
@@ -1073,6 +1331,7 @@ class SupabaseService {
 
   /// Toggle the provider's availability status (online / busy).
   Future<void> toggleAvailability(bool isAvailable) async {
+    if (MockData.enabled) return;
     final user = currentUser;
     if (user == null) {
       throw const AuthException('You are not signed in.');
@@ -1107,6 +1366,19 @@ class SupabaseService {
     String? coverUrl,
     Map<String, String?>? workingHours,
   }) async {
+    if (MockData.enabled) {
+      final base = MockData.providers.first;
+      return base.copyWith(
+        businessName: businessName,
+        category: category,
+        city: city,
+        quarter: quarter,
+        bio: bio,
+        serviceType: serviceType,
+        coverUrl: coverUrl,
+        workingHours: workingHours,
+      );
+    }
     final user = currentUser;
     if (user == null) {
       throw const AuthException('You are not signed in.');
@@ -1147,6 +1419,18 @@ class SupabaseService {
     required int price,
     required int durationMinutes,
   }) async {
+    if (MockData.enabled) {
+      final service = Service(
+        id: 'mock-service-${DateTime.now().millisecondsSinceEpoch}',
+        providerId: providerId,
+        name: name,
+        description: description,
+        price: price,
+        durationMinutes: durationMinutes,
+      );
+      MockData.services.add(service);
+      return service;
+    }
     final row = await _db
         .from('services')
         .insert({
@@ -1164,6 +1448,11 @@ class SupabaseService {
 
   /// Update an existing service listing.
   Future<Service> updateService(Service service) async {
+    if (MockData.enabled) {
+      final index = MockData.services.indexWhere((s) => s.id == service.id);
+      if (index >= 0) MockData.services[index] = service;
+      return service;
+    }
     final row = await _db
         .from('services')
         .update({
@@ -1181,6 +1470,10 @@ class SupabaseService {
 
   /// Permanently delete a service listing.
   Future<void> deleteService(String serviceId) async {
+    if (MockData.enabled) {
+      MockData.services.removeWhere((s) => s.id == serviceId);
+      return;
+    }
     await _db.from('services').delete().eq('id', serviceId);
   }
 
@@ -1193,6 +1486,11 @@ class SupabaseService {
     required String providerId,
     String? reason,
   }) async {
+    if (MockData.enabled) {
+      MockData.blockedProviderIds.add(providerId);
+      MockData.notifyChanged();
+      return;
+    }
     final user = currentUser;
     if (user == null) throw const AuthException('You are not signed in.');
     await _db.from('blocked_providers').upsert({
@@ -1204,6 +1502,11 @@ class SupabaseService {
 
   /// Unblock a previously blocked provider.
   Future<void> unblockProvider(String providerId) async {
+    if (MockData.enabled) {
+      MockData.blockedProviderIds.remove(providerId);
+      MockData.notifyChanged();
+      return;
+    }
     final user = currentUser;
     if (user == null) throw const AuthException('You are not signed in.');
     await _db
@@ -1215,6 +1518,9 @@ class SupabaseService {
 
   /// Live stream of blocked provider IDs for the current user.
   Stream<Set<String>> watchBlockedProviderIds() {
+    if (MockData.enabled) {
+      return MockData.liveStream(() => {...MockData.blockedProviderIds});
+    }
     final userId = currentUser?.id;
     if (userId == null) return Stream.value(const {});
     return _db
@@ -1256,6 +1562,10 @@ class SupabaseService {
     required int rating,
     String? comment,
   }) async {
+    if (MockData.enabled) {
+      MockData.reviewedBookingIds.add(bookingId);
+      return;
+    }
     final user = currentUser;
     if (user == null) {
       throw const AuthException('You are not signed in.');
@@ -1303,6 +1613,9 @@ class SupabaseService {
 
   /// Check if a booking has already been reviewed.
   Future<bool> isBookingReviewed(String bookingId) async {
+    if (MockData.enabled) {
+      return MockData.reviewedBookingIds.contains(bookingId);
+    }
     final rows = await _db
         .from('reviews')
         .select('id')
@@ -1316,6 +1629,7 @@ class SupabaseService {
     String providerId, {
     int limit = 20,
   }) async {
+    if (MockData.enabled) return MockData.reviews;
     final rows = await _db
         .from('reviews')
         .select('id, rating, comment, created_at, client_id')
@@ -1353,6 +1667,7 @@ class SupabaseService {
   /// Record a profile view.  Deduplicates per client+provider+day server-side
   /// via the UNIQUE constraint on (provider_id, viewer_id, day).
   Future<void> recordProfileView(String providerId) async {
+    if (MockData.enabled) return;
     final userId = currentUser?.id;
     try {
       await _db.from('profile_views').upsert({
@@ -1372,7 +1687,7 @@ class SupabaseService {
     String? city,
     String? category,
   }) async {
-    if (providerIds.isEmpty) return;
+    if (providerIds.isEmpty || MockData.enabled) return;
     try {
       final rows = providerIds
           .map((id) => {
@@ -1395,6 +1710,7 @@ class SupabaseService {
     DateTime? start,
     DateTime? end,
   }) async {
+    if (MockData.enabled) return 186;
     try {
       final result = await _db.rpc('get_profile_view_count', params: {
         'p_provider_id': providerId,
@@ -1413,6 +1729,7 @@ class SupabaseService {
     DateTime? start,
     DateTime? end,
   }) async {
+    if (MockData.enabled) return 342;
     try {
       final result = await _db.rpc('get_search_impression_count', params: {
         'p_provider_id': providerId,
@@ -1431,6 +1748,7 @@ class SupabaseService {
     DateTime? start,
     DateTime? end,
   }) async {
+    if (MockData.enabled) return 31.0;
     try {
       final result = await _db.rpc('get_conversion_rate', params: {
         'p_provider_id': providerId,
@@ -1449,6 +1767,16 @@ class SupabaseService {
     DateTime? start,
     DateTime? end,
   }) async {
+    if (MockData.enabled) {
+      final now = DateTime.now();
+      return List.generate(14, (i) {
+        final day = now.subtract(Duration(days: 13 - i));
+        return {
+          'day': day.toIso8601String().substring(0, 10),
+          'count': 6 + (i * 3) % 17,
+        };
+      });
+    }
     try {
       final result = await _db.rpc('get_daily_views', params: {
         'p_provider_id': providerId,
@@ -1466,6 +1794,14 @@ class SupabaseService {
     String providerId, {
     int limit = 10,
   }) async {
+    if (MockData.enabled) {
+      return const [
+        {'query': 'knotless braids', 'count': 42},
+        {'query': 'silk press', 'count': 31},
+        {'query': 'braids bonapriso', 'count': 24},
+        {'query': 'box braids', 'count': 18},
+      ];
+    }
     try {
       final result = await _db.rpc('get_top_search_queries', params: {
         'p_provider_id': providerId,
@@ -1483,6 +1819,7 @@ class SupabaseService {
     DateTime? start,
     DateTime? end,
   }) async {
+    if (MockData.enabled) return 12.0;
     try {
       final result = await _db.rpc('get_avg_response_time', params: {
         'p_provider_id': providerId,
@@ -1501,6 +1838,7 @@ class SupabaseService {
     DateTime? start,
     DateTime? end,
   }) async {
+    if (MockData.enabled) return 92.0;
     try {
       final result = await _db.rpc('get_response_rate', params: {
         'p_provider_id': providerId,

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config/country_config.dart';
 import '../../models/booking.dart';
+import '../../models/lead_fee.dart';
 import '../../models/profile.dart';
 import '../../models/provider.dart';
 import '../../models/service.dart';
 import '../../controllers/service_tracker_controller.dart';
 import '../../services/analytics_service.dart';
+import '../../services/lead_fee_service.dart';
 import '../../services/supabase_service.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/booking_tracker_card.dart';
@@ -49,6 +53,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Stream<List<_EnrichedBooking>>? _stream;
   String? _providerId;
   bool _isAvailable = true;
+  int _leadFeeEpoch = 0;
 
   /// How many active services the shop currently lists. 0 → the shop is
   /// hidden from clients, so the setup banner is shown.
@@ -64,7 +69,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// widget is re-keyed by the shell after the onboarding wizard).
   void _reloadServiceCount(String providerId) {
     setState(() {
-      _serviceCountFuture = supabase.fetchServicesForProvider(providerId)
+      _serviceCountFuture = supabase
+          .fetchServicesForProvider(providerId)
           .then((services) => services.length);
     });
   }
@@ -76,9 +82,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<Provider?> _resolveProvider() async {
-    final user = supabase.currentUser;
-    if (user == null) return null;
-    final provider = await supabase.fetchProviderByUserId(user.id);
+    final userId = supabase.currentUserId;
+    if (userId == null) return null;
+    final provider = await supabase.fetchProviderByUserId(userId);
     if (!mounted) return provider;
     setState(() {
       _providerId = provider?.id;
@@ -227,6 +233,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (id == null) return;
     setState(() {
       _stream = _buildStream(id);
+      _leadFeeEpoch++;
     });
   }
 
@@ -360,6 +367,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Hidden-shop banner: providers with 0 services cannot be booked
           // and don't appear in client search results.
           _buildSetupBanner(),
+          _LeadFeeBanner(
+            key: ValueKey('lead-$_providerId-$_leadFeeEpoch'),
+            providerId: _providerId,
+          ),
           Expanded(child: _buildStreamView()),
         ],
       ),
@@ -552,6 +563,140 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onRefresh: _refresh,
         );
       },
+    );
+  }
+}
+
+/// Unpaid completed-session fees pause the shop from receiving bookings.
+class _LeadFeeBanner extends StatefulWidget {
+  const _LeadFeeBanner({super.key, required this.providerId});
+
+  final String? providerId;
+
+  @override
+  State<_LeadFeeBanner> createState() => _LeadFeeBannerState();
+}
+
+class _LeadFeeBannerState extends State<_LeadFeeBanner> {
+  List<LeadFee> _fees = const [];
+  bool _paying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LeadFeeBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providerId != widget.providerId) _load();
+  }
+
+  Future<void> _load() async {
+    final id = widget.providerId;
+    if (id == null) return;
+    try {
+      final fees = await LeadFeeService.instance.fetchUnpaid(id);
+      if (mounted) setState(() => _fees = fees);
+    } catch (_) {
+      // The migration may not be deployed yet; keep the dashboard usable.
+      if (mounted) setState(() => _fees = const []);
+    }
+  }
+
+  Future<void> _pay(LeadFee fee) async {
+    setState(() => _paying = true);
+    try {
+      final url = await LeadFeeService.instance.createCheckout(fee.id);
+      final launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) throw StateError('Payment page could not be opened.');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not start mobile-money payment: $error'),
+          backgroundColor: const Color(0xFFB3261E),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_fees.isEmpty) return const SizedBox.shrink();
+    final total = _fees.fold<int>(0, (sum, fee) => sum + fee.amount);
+    final currency = CountryConfig.forCode(_fees.first.countryCode);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF8E8),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0x33F4AD42)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.account_balance_wallet_outlined,
+                    color: Color(0xFFB7791F), size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Settlement required',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF7B5A13),
+                    ),
+                  ),
+                ),
+                Text(
+                  currency.money(total),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF7B5A13),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Your shop is paused from new bookings until the completed-session '
+              'lead fee is settled.',
+              style: TextStyle(
+                  fontSize: 12, height: 1.4, color: Color(0xFF7B5A13)),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _paying ? null : () => _pay(_fees.first),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFB7791F),
+                  minimumSize: const Size.fromHeight(42),
+                ),
+                icon: const Icon(Icons.phone_android_rounded, size: 18),
+                label: Text(
+                  _paying
+                      ? 'Opening Paystack…'
+                      : 'Pay ${currency.money(_fees.first.amount)} via Mobile Money',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -866,22 +1011,22 @@ class _PendingBookingCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 13),
+            // Three side-by-side buttons squeeze the bilingual labels onto
+            // two lines, so Accept gets its own full-width row.
+            FilledButton(
+              onPressed: onAccept,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFF4665C),
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(44),
+                textStyle: const TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w800),
+              ),
+              child: const Text('Accept / Accepter'),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: onAccept,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFF4665C),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      textStyle: const TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w800),
-                    ),
-                    child: const Text('Accept / Accepter'),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: onCounter,
@@ -1148,8 +1293,8 @@ class _AddServiceSheetState extends State<_AddServiceSheet> {
                   TextFormField(
                     controller: widget.nameCtrl,
                     textCapitalization: TextCapitalization.words,
-                    decoration: _sheetInput('Service Name / Nom',
-                        Icons.content_cut_outlined),
+                    decoration: _sheetInput(
+                        'Service Name / Nom', Icons.content_cut_outlined),
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Required' : null,
                   ),
@@ -1160,8 +1305,10 @@ class _AddServiceSheetState extends State<_AddServiceSheet> {
                         child: TextFormField(
                           controller: widget.priceCtrl,
                           keyboardType: TextInputType.number,
-                          decoration:
-                              _sheetInput('Price (FCFA)', Icons.payments_outlined),
+                          decoration: _sheetInput(
+                            'Price (${CountryConfig.current.currencySymbol})',
+                            Icons.payments_outlined,
+                          ),
                           validator: (v) {
                             final p = int.tryParse(v?.trim() ?? '');
                             return (p == null || p <= 0)

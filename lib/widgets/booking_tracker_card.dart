@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart' as launcher;
 
 import '../controllers/service_tracker_controller.dart';
+import '../core/config/country_config.dart';
 import '../models/booking.dart';
 import '../services/supabase_service.dart';
 import '../utils/formatters.dart';
@@ -449,7 +450,7 @@ class _BookingTrackerCardState extends State<BookingTrackerCard> {
                 const Spacer(),
                 if (_totalFcfa > 0)
                   Text(
-                    '$_totalFcfa FCFA',
+                    CountryConfig.current.money(_totalFcfa),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,

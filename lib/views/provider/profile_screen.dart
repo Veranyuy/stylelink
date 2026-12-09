@@ -12,6 +12,7 @@ import '../widgets/edit_profile_screen.dart';
 import '../widgets/help_support_screen.dart';
 import '../widgets/notification_settings_screen.dart';
 import 'business_screen.dart';
+import 'provider_spotlight_screen.dart';
 import 'service_manager_screen.dart';
 
 /// Provider Profile tab — focused on portfolio, reputation, and visibility.
@@ -35,9 +36,9 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
   }
 
   Future<Provider?> _load() async {
-    final user = supabase.currentUser;
-    if (user == null) return null;
-    return supabase.fetchProviderByUserId(user.id);
+    final userId = supabase.currentUserId;
+    if (userId == null) return null;
+    return supabase.fetchProviderByUserId(userId);
   }
 
   void _refresh() => setState(() => _providerFuture = _load());
@@ -47,6 +48,16 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
       MaterialPageRoute(builder: (_) => const BusinessScreen()),
     );
     if (changed == true && mounted) _refresh();
+  }
+
+  Future<void> _openSpotlight() async {
+    final provider = await _load();
+    if (!mounted || provider == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProviderSpotlightScreen(provider: provider),
+      ),
+    );
   }
 
   Future<void> _pickAndUploadAvatar() async {
@@ -225,6 +236,15 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                _ManagementCard(
+                  icon: Icons.bolt_rounded,
+                  iconColor: const Color(0xFFF4665C),
+                  title: 'Spotlight Post',
+                  subtitle: 'Publish or replace your Styles feed look',
+                  trailing: '✨',
+                  onTap: _openSpotlight,
+                ),
+                const SizedBox(height: 10),
                 _ManagementCard(
                   icon: Icons.photo_library_outlined,
                   iconColor: const Color(0xFF9E86E6),

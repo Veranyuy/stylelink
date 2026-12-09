@@ -25,7 +25,7 @@ StyleLink met en relation des clients et des prestataires indépendants de beaut
 Vous devez avoir au moins 18 ans, fournir des informations exactes et garder vos identifiants confidentiels. Un compte par personne. Vous pouvez supprimer votre compte depuis l'Application.
 
 4. RÉSERVATIONS ET PAIEMENT
-Une demande de réservation reste en attente jusqu'à l'acceptation du prestataire. Les prix sont affichés en FCFA. Sauf indication contraire, le paiement se fait directement au prestataire en espèces ou par mobile money ; StyleLink ne traite pas les paiements. Les conditions d'annulation et de report sont fixées par le prestataire. StyleLink peut annuler une réservation en cas de fraude, d'abus ou d'erreur manifeste.
+Une demande de réservation reste en attente jusqu'à l'acceptation du prestataire. Les prix sont affichés dans la devise locale. Sauf indication contraire, le paiement du service se fait directement au prestataire en espèces ou par mobile money ; StyleLink traite uniquement les frais de mise en relation applicables via mobile money. Les conditions d'annulation et de report sont fixées par le prestataire. StyleLink peut annuler une réservation en cas de fraude, d'abus ou d'erreur manifeste.
 
 5. PRESTATAIRES
 Les prestataires sont des professionnels indépendants. Ils sont responsables de leurs licences, assurances, impôts, prix, disponibilités et de la qualité de leurs services. StyleLink peut retirer un profil qui enfreint ces conditions.
@@ -68,7 +68,7 @@ StyleLink connects clients with independent beauty and barbering providers in Ca
 You must be at least 18, provide accurate information, and keep your credentials secure. One account per person. You can delete your account from the App.
 
 4. BOOKINGS AND PAYMENT
-A booking request stays pending until the provider accepts it. Prices are shown in FCFA. Unless stated otherwise, payment is made directly to the provider in cash or by mobile money; StyleLink does not process payments. Cancellation and rescheduling terms are set by the provider. StyleLink may cancel a booking for fraud, abuse, or clear error.
+A booking request stays pending until the provider accepts it. Prices are shown in the local currency. Unless stated otherwise, payment for the service is made directly to the provider in cash or by mobile money; StyleLink only processes the applicable lead fee via mobile money. Cancellation and rescheduling terms are set by the provider. StyleLink may cancel a booking for fraud, abuse, or clear error.
 
 5. PROVIDERS
 Providers are independent professionals. They are responsible for their licences, insurance, taxes, pricing, availability, and the quality of their services. StyleLink may remove a profile that violates these Terms.

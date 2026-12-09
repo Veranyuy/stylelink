@@ -35,7 +35,7 @@ class _ProviderMessagesScreenState extends State<ProviderMessagesScreen> {
   late final Stream<List<_ProviderConversation>> _stream = _buildStream();
 
   Stream<List<_ProviderConversation>> _buildStream() async* {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) {
       yield const [];
       return;
@@ -127,7 +127,7 @@ class _ProviderMessagesScreenState extends State<ProviderMessagesScreen> {
                       convo: convo,
                       onTap: () async {
                         final providerId = await _resolveProviderId(
-                          supabase.currentUser!.id,
+                          supabase.currentUserId!,
                         );
                         if (providerId == null || !context.mounted) return;
                         final provider =

@@ -10,7 +10,8 @@ class Provider {
   final String userId; // references profiles(id)
   final String businessName;
   final String category; // e.g. "Barbing / Coiffure"
-  final String city; // Douala | Yaoundé | Limbe | Bafoussam | Kribi
+  final String city; // CM / GH city
+  final String countryCode; // CM | GH
   final String? quarter; // e.g. "Bonapriso"
   final String? bio;
   final double rating; // 0..5
@@ -36,6 +37,7 @@ class Provider {
     required this.businessName,
     required this.category,
     required this.city,
+    this.countryCode = 'CM',
     this.quarter,
     this.bio,
     this.rating = 0,
@@ -64,6 +66,7 @@ class Provider {
       businessName: json['business_name'] as String,
       category: json['category'] as String? ?? '',
       city: json['city'] as String? ?? '',
+      countryCode: json['country_code'] as String? ?? 'CM',
       quarter: json['quarter'] as String?,
       bio: json['bio'] as String?,
       rating: _asDouble(json['rating']),
@@ -86,6 +89,7 @@ class Provider {
         'business_name': businessName,
         'category': category,
         'city': city,
+        'country_code': countryCode,
         'quarter': quarter,
         'bio': bio,
         'rating': rating,
@@ -106,6 +110,7 @@ class Provider {
     String? businessName,
     String? category,
     String? city,
+    String? countryCode,
     String? quarter,
     String? bio,
     ServiceType? serviceType,
@@ -121,6 +126,7 @@ class Provider {
       businessName: businessName ?? this.businessName,
       category: category ?? this.category,
       city: city ?? this.city,
+      countryCode: countryCode ?? this.countryCode,
       quarter: quarter ?? this.quarter,
       bio: bio ?? this.bio,
       rating: rating,

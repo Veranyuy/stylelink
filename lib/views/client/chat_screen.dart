@@ -52,14 +52,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _send() async {
     final body = _input.text.trim();
-    final user = supabase.currentUser;
-    if (body.isEmpty || user == null) return;
+    final userId = supabase.currentUserId;
+    if (body.isEmpty || userId == null) return;
     _input.clear();
     try {
       await supabase.sendMessage(
         clientId: widget.clientId,
         providerId: widget.provider.id,
-        senderId: user.id,
+        senderId: userId,
         body: body,
       );
       // The realtime stream pushes the message back; no local append needed.
@@ -132,7 +132,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         'Commencez la conversation avec votre styliste.',
                   );
                 }
-                final userId = supabase.currentUser?.id;
+                final userId = supabase.currentUserId;
                 return ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),

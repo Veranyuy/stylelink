@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/config/country_config.dart';
 import '../../../models/booking.dart';
 import '../../../models/provider.dart';
 import '../../../services/supabase_service.dart';
@@ -72,7 +73,7 @@ class _ActiveBookingTrackerCardState extends State<ActiveBookingTrackerCard> {
   }
 
   void _initStream() {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) return;
 
     _bookingStream = supabase.watchBookingsForClient(userId);
@@ -452,7 +453,8 @@ class _ActiveBookingTrackerCardState extends State<ActiveBookingTrackerCard> {
                 ),
                 const Spacer(),
                 Text(
-                  '${booking.totalPriceFcfa.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]} ')} FCFA',
+                  CountryConfig.forCode(booking.countryCode)
+                      .money(booking.totalPriceFcfa),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,

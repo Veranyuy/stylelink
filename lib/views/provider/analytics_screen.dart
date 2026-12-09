@@ -62,10 +62,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 
   Future<void> _load() async {
-    final user = supabase.currentUser;
-    if (user == null) return;
+    final userId = supabase.currentUserId;
+    if (userId == null) return;
 
-    final provider = await supabase.fetchProviderByUserId(user.id);
+    final provider = await supabase.fetchProviderByUserId(userId);
     if (!mounted) return;
     if (provider == null) {
       setState(() {

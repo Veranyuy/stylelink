@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/country_config.dart';
 import '../../main.dart' show ThemeScopeExtension;
 import '../../models/profile.dart';
 import '../../providers/language_provider.dart';
 import '../../services/supabase_service.dart';
+import '../../utils/validators.dart';
 
 /// Full-screen form for editing a user's profile (name, phone, city).
 ///
@@ -26,16 +28,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _loading = true;
   bool _saving = false;
   Profile? _profile;
-
-  static const _cities = [
-    'Douala',
-    'Yaoundé',
-    'Limbe',
-    'Bafoussam',
-    'Kribi',
-    'Buea',
-    'Bamenda',
-  ];
+  String _countryCode = CountryConfig.current.code;
 
   @override
   void initState() {
@@ -50,6 +43,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _nameCtrl.text = profile.fullName ?? '';
       _phoneCtrl.text = profile.phoneNumber ?? '';
       _cityCtrl.text = profile.city ?? '';
+      _countryCode = profile.countryCode;
+      CountryConfig.use(_countryCode);
     }
     setState(() {
       _profile = profile;
@@ -68,12 +63,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
+    CountryConfig.use(_countryCode);
+    final country = CountryConfig.forCode(_countryCode);
     try {
       final updated = await SupabaseService.instance.updateProfile(
         fullName: _nameCtrl.text.trim(),
-        phoneNumber:
-            _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
+        phoneNumber: _phoneCtrl.text.trim().isEmpty
+            ? null
+            : Validators.normalizePhone(_phoneCtrl.text, country: country) ??
+                _phoneCtrl.text.trim(),
         city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
+        countryCode: country.code,
       );
       if (mounted) {
         Navigator.of(context).pop(updated);
@@ -201,8 +201,42 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                       const SizedBox(height: 16),
 
+                      // Country
+                      DropdownButtonFormField<String>(
+                        initialValue: _countryCode,
+                        decoration: _inputDecoration(
+                          lang.isFrench ? 'Pays' : 'Country',
+                          Icons.public_rounded,
+                          theme,
+                        ),
+                        items: [
+                          for (final country in CountryConfig.supported)
+                            DropdownMenuItem(
+                              value: country.code,
+                              child: Text(
+                                '${country.name} · ${country.dialCode} · '
+                                '${country.currencySymbol}',
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() {
+                            _countryCode = value;
+                            CountryConfig.use(value);
+                            if (!CountryConfig.forCode(value)
+                                .cities
+                                .contains(_cityCtrl.text)) {
+                              _cityCtrl.clear();
+                            }
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
                       // City dropdown
                       DropdownButtonFormField<String>(
+                        key: ValueKey('city-$_countryCode'),
                         initialValue:
                             _cityCtrl.text.isEmpty ? null : _cityCtrl.text,
                         decoration: _inputDecoration(
@@ -210,7 +244,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           Icons.location_city_outlined,
                           theme,
                         ),
-                        items: _cities
+                        items: CountryConfig.forCode(_countryCode)
+                            .cities
                             .map((c) =>
                                 DropdownMenuItem(value: c, child: Text(c)))
                             .toList(),

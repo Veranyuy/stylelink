@@ -108,6 +108,24 @@ serve(async (req: Request) => {
         .map((name) => `${uid}/${name}`);
       await removeObjects("provider_portfolios", paths);
     }
+
+    // The single spotlight image lives under the same per-user folder.
+    const { data: showcaseObjects, error: showcaseListError } = await admin
+      .storage
+      .from("showcase_posts")
+      .list(uid, { limit: 1000 });
+
+    if (showcaseListError) {
+      if (!isMissingBucketError(showcaseListError.message)) {
+        throw new Error(`showcase_posts: ${showcaseListError.message}`);
+      }
+    } else {
+      const paths = (showcaseObjects ?? [])
+        .map((object) => object.name)
+        .filter((name): name is string => Boolean(name))
+        .map((name) => `${uid}/${name}`);
+      await removeObjects("showcase_posts", paths);
+    }
   } catch (error) {
     // Keep the account intact so the user can retry. Storage removal is
     // idempotent, so a partial cleanup is safe to repeat.

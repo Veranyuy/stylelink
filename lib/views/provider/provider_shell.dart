@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/country_config.dart';
 import '../../models/booking.dart';
 import '../../providers/language_provider.dart';
 import '../../services/supabase_service.dart';
+import '../widgets/demo_badge.dart';
 import 'analytics_screen.dart';
 import 'calendar_screen.dart';
 import 'dashboard_screen.dart';
@@ -44,12 +46,13 @@ class _ProviderShellState extends State<ProviderShell> {
     super.initState();
     _loadUnreadCount();
     _initPendingCountStream();
+    _loadCountry();
   }
 
   void _initPendingCountStream() {
-    final user = SupabaseService.instance.currentUser;
-    if (user == null) return;
-    SupabaseService.instance.fetchProviderByUserId(user.id).then((provider) {
+    final userId = SupabaseService.instance.currentUserId;
+    if (userId == null) return;
+    SupabaseService.instance.fetchProviderByUserId(userId).then((provider) {
       if (provider == null || !mounted) return;
       setState(() {
         _pendingCountStream = SupabaseService.instance
@@ -60,6 +63,13 @@ class _ProviderShellState extends State<ProviderShell> {
                 .length);
       });
     });
+  }
+
+  Future<void> _loadCountry() async {
+    final profile = await SupabaseService.instance.fetchCurrentProfile();
+    if (!mounted || profile == null) return;
+    CountryConfig.use(profile.countryCode);
+    setState(() {});
   }
 
   Future<void> _loadUnreadCount() async {
@@ -115,6 +125,7 @@ class _ProviderShellState extends State<ProviderShell> {
         backgroundColor: surface,
         elevation: 0,
         actions: [
+          const DemoBadge(),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: OutlinedButton.icon(

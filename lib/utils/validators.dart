@@ -1,3 +1,5 @@
+import '../core/config/country_config.dart';
+
 /// Pure validation helpers shared by the auth screen, the provider onboarding
 /// wizard, and unit tests.
 ///
@@ -35,14 +37,22 @@ class Validators {
     return null;
   }
 
-  /// Normalise a Cameroon phone number to E.164, or null when it is not a
-  /// plausible 9-digit local number / 237-prefixed number.
-  static String? normalizeCameroonPhone(String raw) {
+  /// Normalise a local or international number to E.164 using the active
+  /// country's dial code, or null when it is not plausible.
+  static String? normalizePhone(String raw, {CountryConfig? country}) {
+    final config = country ?? CountryConfig.current;
     final digits = raw.replaceAll(RegExp(r'\D'), '');
-    if (digits.length == 9) return '+237$digits';
-    if (digits.length == 12 && digits.startsWith('237')) return '+$digits';
+    final dial = config.dialCode.replaceAll('+', '');
+    if (digits.length == config.phoneLength) return '${config.dialCode}$digits';
+    if (digits.startsWith(dial) && digits.length > config.phoneLength) {
+      return '+$digits';
+    }
     return null;
   }
+
+  /// Legacy Cameroon helper retained for callers and existing tests.
+  static String? normalizeCameroonPhone(String raw) =>
+      normalizePhone(raw, country: CountryConfig.cameroon);
 
   /// Step 1 of provider onboarding: a named shop with category and city.
   static bool canContinueShopDetails({
@@ -67,7 +77,8 @@ class Validators {
     final price = int.tryParse(priceText.trim());
     final duration = int.tryParse(durationText.trim());
     if (name.trim().isEmpty || price == null || price <= 0) {
-      return 'Enter a service name and a price above 0 FCFA.';
+      return 'Enter a service name and a price above 0 '
+          '${CountryConfig.current.currencySymbol}.';
     }
     if (duration == null || duration <= 0) {
       return 'Enter a duration in minutes (e.g. 30).';

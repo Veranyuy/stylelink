@@ -1,14 +1,18 @@
 import 'package:intl/intl.dart';
 
-/// "8 000 FCFA" — thin-space grouped, matching the app's copy style.
-String formatFcfa(int amount) =>
-    '${NumberFormat.decimalPattern('fr').format(amount)} FCFA';
+import '../core/config/country_config.dart';
 
-/// Provider "starting from" price: "from 8 000 FCFA", or a bilingual
-/// "Price on request" when the provider hasn't set any price (0).
+/// Formats using the active country: "8 000 FCFA" (CM) or "8 000 GHS" (GH).
+String formatMoney(int amount, {CountryConfig? config}) =>
+    (config ?? CountryConfig.current).money(amount);
+
+/// Backwards-compatible alias used across the existing booking screens.
+String formatFcfa(int amount) => formatMoney(amount);
+
+/// Provider "starting from" price, or a bilingual "Price on request" fallback.
 String formatPriceFrom(int priceFrom) {
   if (priceFrom <= 0) return 'Price on request / Prix sur demande';
-  return 'from ${formatFcfa(priceFrom)}';
+  return 'from ${formatMoney(priceFrom)}';
 }
 
 /// "Tue, Aug 18 · 10:30 AM" — used across booking cards.

@@ -22,10 +22,15 @@ class ProviderDetailScreen extends StatefulWidget {
   const ProviderDetailScreen({
     super.key,
     required this.providerId,
+    this.initialServiceId,
     this.onBookingCreated,
   });
 
   final String providerId;
+
+  /// Pre-selects the service linked to a showcase post. The client can still
+  /// add or remove other services before choosing a date and time.
+  final String? initialServiceId;
   final VoidCallback? onBookingCreated;
 
   @override
@@ -60,6 +65,11 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen>
     _servicesFuture =
         supabase.fetchServicesForProvider(widget.providerId).then((services) {
       _loaded = services;
+      final initial = widget.initialServiceId;
+      if (initial != null && services.any((s) => s.id == initial)) {
+        _selectedIds.add(initial);
+        if (mounted) setState(() {});
+      }
       return services;
     });
   }
@@ -106,8 +116,8 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen>
   }
 
   Future<void> _confirm() async {
-    final user = supabase.currentUser;
-    if (user == null || _scheduledAt == null || _selectedIds.isEmpty) return;
+    final userId = supabase.currentUserId;
+    if (userId == null || _scheduledAt == null || _selectedIds.isEmpty) return;
 
     setState(() => _submitting = true);
     try {

@@ -5,6 +5,7 @@ import '../../models/provider.dart';
 import '../../models/service.dart';
 import '../../services/supabase_service.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/booking_contact_actions.dart';
 import '../../widgets/review_modal.dart';
 import 'widgets/reschedule_booking_modal.dart';
 import '../widgets/skeleton.dart';
@@ -52,7 +53,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   }
 
   Stream<List<_BookingRow>> _buildStream() {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) {
       return Stream.value(const []);
     }
@@ -187,7 +188,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   }
 
   Future<void> _openChat(Provider? provider) async {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (provider == null || userId == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -406,6 +407,10 @@ class _BookingCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            BookingContactActions(
+              booking: booking,
+              services: row.services,
             ),
             if (booking.isUpcoming) ...[
               const SizedBox(height: 13),

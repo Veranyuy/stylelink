@@ -18,6 +18,20 @@ class DeepLinkService {
   /// Generate shareable URL for a booking.
   String bookingUrl(String bookingId) => '$_baseUrl/booking/$bookingId';
 
+  /// Generate a shareable URL for a visual spotlight post.
+  String postUrl(String postId) => '$_baseUrl/post/$postId';
+
+  String postShareText({
+    required String postId,
+    required String businessName,
+    required String category,
+    String? city,
+  }) {
+    final location = city != null && city.isNotEmpty ? ' in $city' : '';
+    return 'See this $category look by $businessName$location on StyleLink!\n'
+        '${postUrl(postId)}';
+  }
+
   /// Build the clipboard/share text for a provider.
   String providerShareText({
     required String businessName,
@@ -45,6 +59,10 @@ class DeepLinkService {
     if (path.startsWith('/booking/')) {
       final id = path.substring('/booking/'.length);
       if (id.isNotEmpty) return ('booking', id);
+    }
+    if (path.startsWith('/post/')) {
+      final id = path.substring('/post/'.length);
+      if (id.isNotEmpty) return ('post', id);
     }
     return null;
   }

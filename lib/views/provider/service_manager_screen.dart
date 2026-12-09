@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/country_config.dart';
 import '../../models/provider.dart';
 import '../../models/service.dart';
 import '../../services/supabase_service.dart';
@@ -29,9 +30,9 @@ class _ServiceManagerScreenState extends State<ServiceManagerScreen> {
   }
 
   Future<Provider?> _resolveProvider() async {
-    final user = supabase.currentUser;
-    if (user == null) return null;
-    final provider = await supabase.fetchProviderByUserId(user.id);
+    final userId = supabase.currentUserId;
+    if (userId == null) return null;
+    final provider = await supabase.fetchProviderByUserId(userId);
     if (!mounted) return provider;
     setState(() {
       _servicesFuture = provider == null
@@ -82,9 +83,10 @@ class _ServiceManagerScreenState extends State<ServiceManagerScreen> {
                 TextField(
                   controller: controllerPrice,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Price (FCFA) / Prix',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText:
+                        'Price (${CountryConfig.current.currencySymbol}) / Prix',
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),

@@ -37,7 +37,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   late final Stream<List<_Conversation>> _stream = _buildStream();
 
   Stream<List<_Conversation>> _buildStream() {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) return Stream.value(const []);
     return supabase.watchMessagesForClient(userId).asyncMap((messages) async {
       final providerIds = messages.map((m) => m.providerId).toSet().toList();
@@ -112,7 +112,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           MaterialPageRoute(
                             builder: (_) => ChatScreen(
                               provider: convo.provider,
-                              clientId: supabase.currentUser!.id,
+                              clientId: supabase.currentUserId!,
                             ),
                           ),
                         );

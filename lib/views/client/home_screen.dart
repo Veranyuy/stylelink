@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/config/country_config.dart';
 import '../../models/profile.dart';
 import '../../models/provider.dart';
 import '../../providers/language_provider.dart';
@@ -46,8 +47,6 @@ class _HomeScreenState extends State<HomeScreen> {
     'Massage': 'Massage',
   };
 
-  static const _cities = ['Douala', 'Yaoundé', 'Limbe', 'Bafoussam', 'Kribi'];
-
   Future<Profile?>? _profileFuture;
   Future<List<Provider>>? _providersFuture;
   String _selectedCategory = 'All';
@@ -72,12 +71,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Filters from the bottom sheet.
   String? _cityFilter;
+  String? _quarterFilter;
   int? _maxPrice;
 
   @override
   void initState() {
     super.initState();
-    _profileFuture = supabase.fetchCurrentProfile();
+    _profileFuture = supabase.fetchCurrentProfile().then((profile) {
+      if (profile != null) {
+        CountryConfig.use(profile.countryCode);
+        if (mounted) _reloadProviders();
+      }
+      return profile;
+    });
     _reloadProviders();
     _watchFavorites();
     _watchBlocked();
@@ -95,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _watchFavorites() {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) return;
     _favSub = supabase.watchFavoriteProviderIds(userId).listen((ids) {
       if (mounted) setState(() => _favoriteIds = ids);
@@ -135,6 +141,8 @@ class _HomeScreenState extends State<HomeScreen> {
         query: _query,
         category: (category ?? '').isEmpty ? null : category,
         city: _cityFilter,
+        quarter: _quarterFilter,
+        countryCode: CountryConfig.current.code,
         maxPrice: _maxPrice,
         limit: 30,
       )
@@ -159,6 +167,16 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final providers = await _providersFuture;
       if (providers == null || providers.isEmpty) return;
+
+      // Demo builds carry their avatars on the fixture rows.
+      if (SupabaseService.instance.isMockMode) {
+        if (mounted) {
+          setState(() => _avatarCache = {
+                for (final p in providers) p.userId: p.avatarUrl,
+              });
+        }
+        return;
+      }
 
       final userIds = providers.map((p) => p.userId).toList();
       final rows = await Supabase.instance.client
@@ -208,7 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggleFavorite(Provider provider) async {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) return;
     final wasFavorite = _favoriteIds.contains(provider.id);
     // Optimistic update; the realtime stream reconciles any drift.
@@ -244,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openFilters() async {
-    final result = await showModalBottomSheet<(String?, int?)>(
+    final result = await showModalBottomSheet<(String?, String?, int?)>(
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFFFAF7F3),
@@ -253,14 +271,16 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       builder: (_) => _FilterSheet(
         city: _cityFilter,
+        quarter: _quarterFilter,
         maxPrice: _maxPrice,
-        cities: _cities,
+        cities: CountryConfig.current.cities,
       ),
     );
     if (result == null || !mounted) return;
-    final (city, maxPrice) = result;
+    final (city, quarter, maxPrice) = result;
     setState(() {
       _cityFilter = city;
+      _quarterFilter = quarter;
       _maxPrice = maxPrice;
     });
     _reloadProviders();
@@ -297,7 +317,9 @@ class _HomeScreenState extends State<HomeScreen> {
             _buildSearch(),
             const SizedBox(height: 16),
             _buildCategoryChips(),
-            if (_cityFilter != null || _maxPrice != null) ...[
+            if (_cityFilter != null ||
+                _quarterFilter != null ||
+                _maxPrice != null) ...[
               const SizedBox(height: 12),
               _buildActiveFilters(),
             ],
@@ -436,6 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildActiveFilters() {
     final parts = <String>[
       if (_cityFilter != null) _cityFilter!,
+      if (_quarterFilter != null) _quarterFilter!,
       if (_maxPrice != null) 'Under ${formatFcfa(_maxPrice!)}',
     ];
     return Row(
@@ -461,6 +484,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onPressed: () {
             setState(() {
               _cityFilter = null;
+              _quarterFilter = null;
               _maxPrice = null;
             });
             _reloadProviders();
@@ -477,11 +501,13 @@ class _HomeScreenState extends State<HomeScreen> {
 class _FilterSheet extends StatefulWidget {
   const _FilterSheet({
     required this.city,
+    required this.quarter,
     required this.maxPrice,
     required this.cities,
   });
 
   final String? city;
+  final String? quarter;
   final int? maxPrice;
   final List<String> cities;
 
@@ -494,6 +520,14 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   late String? _city = widget.city;
   late int? _maxPrice = widget.maxPrice;
+  late final TextEditingController _quarterCtrl =
+      TextEditingController(text: widget.quarter ?? '');
+
+  @override
+  void dispose() {
+    _quarterCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -533,6 +567,26 @@ class _FilterSheetState extends State<_FilterSheet> {
                 for (final city in widget.cities) _cityChip(city, city),
               ],
             ),
+            const SizedBox(height: 18),
+            const Text(
+              'Neighborhood / Quartier',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _quarterCtrl,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                hintText: 'e.g. Bonapriso, East Legon',
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
             const SizedBox(height: 20),
             const Text(
               'Max starting price / Prix maximum',
@@ -561,7 +615,13 @@ class _FilterSheetState extends State<_FilterSheet> {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop((_city, _maxPrice)),
+              onPressed: () => Navigator.of(context).pop((
+                _city,
+                _quarterCtrl.text.trim().isEmpty
+                    ? null
+                    : _quarterCtrl.text.trim(),
+                _maxPrice,
+              )),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(50),
                 backgroundColor: const Color(0xFFF4665C),
@@ -867,20 +927,23 @@ class _ProviderCard extends StatelessWidget {
                               fontSize: 12, color: Colors.grey.shade600),
                         ),
                       const Spacer(),
-                      Flexible(
-                        child: Text(
-                          formatPriceFrom(provider.priceFrom),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: provider.priceFrom > 0 ? 16 : 12.5,
-                            fontWeight: provider.priceFrom > 0
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: provider.priceFrom > 0
-                                ? const Color(0xFF2A2730)
-                                : Colors.grey.shade600,
-                          ),
+                      // Intrinsic width: the label already reads "starting
+                      // from", so the amount must not be squeezed (or prefixed
+                      // a second time) on narrow cards.
+                      Text(
+                        provider.priceFrom > 0
+                            ? formatMoney(provider.priceFrom)
+                            : formatPriceFrom(provider.priceFrom),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: provider.priceFrom > 0 ? 16 : 12.5,
+                          fontWeight: provider.priceFrom > 0
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: provider.priceFrom > 0
+                              ? const Color(0xFF2A2730)
+                              : Colors.grey.shade600,
                         ),
                       ),
                     ],

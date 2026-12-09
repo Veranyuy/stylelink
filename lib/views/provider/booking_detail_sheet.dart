@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/booking.dart';
 import '../../services/supabase_service.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/booking_contact_actions.dart';
 import '../widgets/status_badge.dart';
 
 /// Bottom sheet showing a booking's full details with status-aware actions.
@@ -188,6 +189,10 @@ class _BookingDetailSheetState extends State<_BookingDetailSheet> {
                       _totalFcfa > 0 ? formatFcfa(_totalFcfa) : '—'),
                   if (_notes.isNotEmpty)
                     _detailRow(Icons.notes_rounded, 'Notes', _notes),
+                  // Unlocks the client's phone only after acceptance.
+                  BookingContactActions(
+                    booking: Booking.fromJson(widget.booking),
+                  ),
                   // Reschedule banner
                   if (_hasPendingReschedule) ...[
                     const SizedBox(height: 14),

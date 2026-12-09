@@ -31,7 +31,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final Stream<List<Provider>> _favoritesStream = _buildFavoritesStream();
 
   Stream<List<Provider>> _buildFavoritesStream() {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) return Stream.value(const []);
     return supabase.watchFavoriteProviderIds(userId).asyncMap(
           (ids) => ids.isEmpty
@@ -287,7 +287,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<int> _fetchBookingCount() async {
-    final userId = supabase.currentUser?.id;
+    final userId = supabase.currentUserId;
     if (userId == null) return 0;
     return SupabaseService.instance.fetchBookingCount(userId);
   }

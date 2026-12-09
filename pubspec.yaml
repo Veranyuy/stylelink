@@ -45,6 +45,9 @@ dependencies:
 
   # Native splash screen generation.
   flutter_native_splash: ^2.4.3
+  cached_network_image: ^3.4.1
+  share_plus: ^13.3.1
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:

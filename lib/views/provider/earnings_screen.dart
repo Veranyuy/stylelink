@@ -40,9 +40,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
   }
 
   Future<Provider?> _resolve() async {
-    final user = supabase.currentUser;
-    if (user == null) return null;
-    final provider = await supabase.fetchProviderByUserId(user.id);
+    final userId = supabase.currentUserId;
+    if (userId == null) return null;
+    final provider = await supabase.fetchProviderByUserId(userId);
     if (!mounted) return provider;
     setState(() {
       _stream = provider == null
@@ -465,9 +465,10 @@ class _EarningsBody extends StatelessWidget {
       }
     }
 
-    final buckets = map.values.toList()
-      ..sort((a, b) => a.label.compareTo(b.label));
-    return buckets;
+    // Sort by the ISO date key, not the display label: "10" < "9" as text.
+    return (map.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+        .map((e) => e.value)
+        .toList();
   }
 
   int _maxRevenue(List<_DayBucket> buckets) {

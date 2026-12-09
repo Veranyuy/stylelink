@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models/profile.dart';
 import 'providers/language_provider.dart';
 import 'providers/theme_provider.dart';
+import 'services/mock_data.dart';
 import 'services/notification_service.dart';
 import 'services/supabase_service.dart';
 import 'views/auth/auth_screen.dart';
@@ -42,6 +43,14 @@ const String sentryEnvironment = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // A release that requests demo fixtures must repeat that intent with
+  // ALLOW_DEMO_RELEASE; otherwise it refuses to run instead of serving mock
+  // data as if it were the live app.
+  if (MockData.misconfigured) {
+    runApp(const DemoBuildRefusedApp());
+    return;
+  }
 
   // Capture Flutter framework errors (render, layout, paint).
   FlutterError.onError = (details) {
@@ -143,7 +152,7 @@ class _StyleLinkAppState extends State<StyleLinkApp> {
           listenable: Listenable.merge([_themeProvider, _languageProvider]),
           builder: (context, _) {
             return MaterialApp(
-              title: 'StyleLink',
+              title: MockData.enabled ? 'StyleLink (demo)' : 'StyleLink',
               debugShowCheckedModeBanner: false,
               locale: _languageProvider.locale,
               supportedLocales: const [Locale('en'), Locale('fr')],
@@ -174,9 +183,93 @@ class _StyleLinkAppState extends State<StyleLinkApp> {
                 scaffoldBackgroundColor: const Color(0xFF1A1720),
                 fontFamilyFallback: const ['sans-serif'],
               ),
-              home: const AuthGate(),
+              // Demo build: skip sign-in and render the app from fixtures.
+              // See `lib/services/mock_data.dart` for the data and the
+              // `--dart-define=MOCK_DATA=true` flag.
+              home: MockData.enabled
+                  ? const _DemoWorkspace()
+                  : const AuthGate(),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Demo build entry point: mounts the shells directly and keeps their
+/// Client/Provider toggle live (the real one lives in [AuthGate]'s role state).
+class _DemoWorkspace extends StatefulWidget {
+  const _DemoWorkspace();
+
+  @override
+  State<_DemoWorkspace> createState() => _DemoWorkspaceState();
+}
+
+class _DemoWorkspaceState extends State<_DemoWorkspace> {
+  late bool _provider = MockData.providerMode;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_provider) {
+      return ClientShell(
+        onSwitchToProvider: () => setState(() => _provider = true),
+      );
+    }
+    return ProviderShell(
+      onSwitchToClient: () => setState(() => _provider = false),
+    );
+  }
+}
+
+/// Shown instead of the app when a release build asks for mock fixtures
+/// without `--dart-define=ALLOW_DEMO_RELEASE=true`.
+class DemoBuildRefusedApp extends StatelessWidget {
+  const DemoBuildRefusedApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'StyleLink — demo build refused',
+      home: Scaffold(
+        backgroundColor: const Color(0xFFFDFBF7),
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.block, size: 46, color: Color(0xFFB3261E)),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Demo data refused in this build',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'This release was compiled with MOCK_DATA=true but without '
+                    'the release opt-in.\n\n'
+                    'Rebuild with both flags:\n'
+                    '--dart-define=MOCK_DATA=true\n'
+                    '--dart-define=ALLOW_DEMO_RELEASE=true\n\n'
+                    'or drop MOCK_DATA to run against Supabase.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF6E6A76),
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

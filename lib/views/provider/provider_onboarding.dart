@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/config/country_config.dart';
 import '../../models/provider.dart';
 import '../../services/analytics_service.dart';
 import '../../services/supabase_service.dart';
@@ -535,7 +536,7 @@ class _ProviderOnboardingState extends State<ProviderOnboarding> {
                   Expanded(
                     child: _inputField(
                       _servicePriceCtrl,
-                      'Price (FCFA)',
+                      'Price (${CountryConfig.current.currencySymbol})',
                       Icons.payments_outlined,
                       keyboardType: TextInputType.number,
                     ),
@@ -1165,7 +1166,7 @@ class _ProviderOnboardingState extends State<ProviderOnboarding> {
   // ── Formatting helpers ─────────────────────────────────────────────
 
   static String _priceLabel(int price) =>
-      '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ' ')} FCFA';
+      CountryConfig.current.money(price);
 
   static String _durationLabel(int minutes) {
     if (minutes < 60) return '$minutes mins';

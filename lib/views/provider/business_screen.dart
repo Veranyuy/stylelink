@@ -66,9 +66,9 @@ class _BusinessScreenState extends State<BusinessScreen> {
   }
 
   Future<Provider?> _load() async {
-    final user = supabase.currentUser;
-    if (user == null) return null;
-    final provider = await supabase.fetchProviderByUserId(user.id);
+    final userId = supabase.currentUserId;
+    if (userId == null) return null;
+    final provider = await supabase.fetchProviderByUserId(userId);
     if (!mounted) return provider;
     setState(() {
       if (provider != null) {

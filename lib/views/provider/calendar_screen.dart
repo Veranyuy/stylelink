@@ -28,9 +28,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Future<void> _resolveProvider() async {
-    final user = supabase.currentUser;
-    if (user == null) return;
-    final provider = await supabase.fetchProviderByUserId(user.id);
+    final userId = supabase.currentUserId;
+    if (userId == null) return;
+    final provider = await supabase.fetchProviderByUserId(userId);
     if (!mounted) return;
     setState(() => _providerId = provider?.id);
     _loadBookings();

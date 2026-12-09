@@ -1,4 +1,4 @@
-import 'package:intl/intl.dart';
+import '../core/config/country_config.dart';
 
 /// Strongly-typed model for the `public.services` table.
 ///
@@ -54,7 +54,7 @@ class Service {
   /// A zero/missing price shows "Price on request / Prix sur demande".
   String get priceLabel => price <= 0
       ? 'Price on request / Prix sur demande'
-      : '${NumberFormat.decimalPattern('fr').format(price)} FCFA';
+      : CountryConfig.current.money(price);
 
   /// "30 mins" / "1 hr 30" style duration label.
   String get durationLabel {
